@@ -1,0 +1,20 @@
+{
+  "name": "xahau-account-generator",
+  "version": "1.0.0",
+  "description": "Mass Xahau account generator (address + ed25519 seed) stored in SQLite",
+  "main": "src/generate.js",
+  "scripts": {
+    "generate": "node src/generate.js",
+    "stats": "node src/stats.js",
+    "import": "node src/import.js",
+    "search": "node src/search.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^12.10.0",
+    "xahau": "^4.0.4"
+  }
+}

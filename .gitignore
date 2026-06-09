@@ -1,3 +1,9 @@
+# Database containing seeds - NEVER commit to the repository
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
 # Logs
 logs
 *.log
