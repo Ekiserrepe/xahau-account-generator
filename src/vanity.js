@@ -1,8 +1,7 @@
 'use strict';
 
 // Targeted vanity search: brute-forces accounts until the pattern is found.
-// Every account generated along the way is also stored in the corpus, so a
-// vanity hunt always grows the database even when it doesn't hit.
+// Only matching vanity accounts are stored in the corpus.
 //
 //   node src/vanity.js Jose                → find an address starting with rJose (case-sensitive)
 //   node src/vanity.js Jose --ci           → case-insensitive (much faster to hit)
@@ -67,11 +66,6 @@ const db = openDb();
 const insertStmt = db.prepare(
   'INSERT OR IGNORE INTO accounts (address, seed, created_at) VALUES (?, ?, ?)'
 );
-const insertBatch = db.transaction((batch, createdAt) => {
-  for (const [address, seed] of batch) {
-    insertStmt.run(address, seed, createdAt);
-  }
-});
 
 let generated = 0;
 let found = 0;
@@ -83,7 +77,7 @@ const estimate = expectedAttempts();
 console.log(`Database: ${DB_PATH}`);
 console.log(`Hunting for: ${contains ? `*${pattern}*` : `r${pattern}...`} ${ci ? '(case-insensitive)' : '(case-sensitive)'} | Matches wanted: ${count}`);
 if (estimate) console.log(`Expected attempts per match: ~${estimate.toLocaleString()}`);
-console.log(`Threads: ${numWorkers} | Every account generated is also saved to the corpus.`);
+console.log(`Threads: ${numWorkers} | Only matching vanity accounts are saved to the corpus.`);
 console.log('Press Ctrl+C to pause (all data stays saved).\n');
 
 for (let i = 0; i < numWorkers; i++) {
@@ -92,11 +86,11 @@ for (let i = 0; i < numWorkers; i++) {
   });
   worker.on('message', (batch) => {
     if (stopping) return;
-    insertBatch(batch, new Date().toISOString());
     generated += batch.length;
     for (const [address, seed] of batch) {
       if (isMatch(address)) {
         found++;
+        insertStmt.run(address, seed, new Date().toISOString());
         const elapsed = (Date.now() - startTime) / 1000;
         process.stdout.write('\r\x1b[2K');
         console.log(`MATCH ${found}/${count}  ${address}  ${seed}  (after ${generated.toLocaleString()} attempts, ${elapsed.toFixed(1)}s)`);
@@ -137,7 +131,7 @@ function shutdown(reason) {
   const elapsed = (Date.now() - startTime) / 1000;
   console.log(`\n${reason}.`);
   console.log(`Matches found: ${found}/${count} after ${generated.toLocaleString()} attempts in ${elapsed.toFixed(1)}s.`);
-  console.log('All generated accounts (matches included) were saved to the database.');
+  console.log('Only matching vanity accounts were saved to the database.');
   process.exit(0);
 }
 
