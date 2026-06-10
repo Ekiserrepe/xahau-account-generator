@@ -5,6 +5,7 @@
   "main": "src/generate.js",
   "scripts": {
     "generate": "node src/generate.js",
+    "vanity": "node src/vanity.js",
     "stats": "node src/stats.js",
     "import": "node src/import.js",
     "search": "node src/search.js"

@@ -20,6 +20,22 @@ node src/generate.js --workers 4       # use only 4 threads (keep the laptop res
 - **Resume**: run the same command again; it keeps adding to the same database.
 - Shows live speed (accounts/second) and the accumulated total.
 
+## Targeted vanity search
+
+When you want a specific pattern instead of (or in addition to) the random corpus:
+
+```bash
+node src/vanity.js Jose                # find an address starting with rJose (case-sensitive)
+node src/vanity.js Jose --ci           # case-insensitive (much faster to hit)
+node src/vanity.js Jose --contains     # pattern anywhere in the address
+node src/vanity.js Jose --count 5      # keep hunting until 5 matches
+node src/vanity.js Jose --workers 4    # limit threads
+```
+
+- Prints each match (address + seed) the moment it appears, with live attempts/sec and progress vs. the expected difficulty.
+- **Every account generated during the hunt is also saved to the corpus**, so a vanity search always grows your database even when it doesn't hit.
+- `Ctrl+C` pauses like the normal generator; rejects patterns with characters that can't exist in base58 (`0`, `O`, `I`, `l`).
+
 ## Querying the corpus
 
 ```bash
