@@ -13,26 +13,60 @@
 
 const os = require('os');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { Worker } = require('worker_threads');
 const { openDb, DB_PATH } = require('./db');
 
 // Base58 alphabet used by Xahau/XRPL addresses (no 0, O, I, l)
 const BASE58 = 'rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz';
 
+function detectNvidiaGpu() {
+  if (process.platform !== 'win32') return null;
+
+  const probes = [
+    { cmd: 'nvidia-smi', args: ['--query-gpu=name', '--format=csv,noheader'] },
+    { cmd: 'wmic', args: ['path', 'win32_VideoController', 'get', 'name'] },
+  ];
+
+  for (const probe of probes) {
+    try {
+      const output = execFileSync(probe.cmd, probe.args, {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 2000,
+      });
+      const names = output
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && !/^name$/i.test(line));
+      const nvidia = names.filter((name) => /nvidia/i.test(name));
+      if (nvidia.length > 0) return nvidia;
+    } catch (err) {
+      continue;
+    }
+  }
+
+  return null;
+}
+
 function parseArgs() {
   const args = process.argv.slice(2);
-  const opts = { pattern: null, ci: false, contains: false, count: 1, workers: os.cpus().length };
+  const opts = { pattern: null, ci: false, contains: false, count: 1, workers: os.cpus().length, workersProvided: false };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--ci') opts.ci = true;
     else if (args[i] === '--contains') opts.contains = true;
     else if (args[i] === '--count') opts.count = Number(args[++i]);
-    else if (args[i] === '--workers') opts.workers = Number(args[++i]);
-    else if (!args[i].startsWith('--')) opts.pattern = args[i];
+    else if (args[i] === '--workers') {
+      opts.workers = Number(args[++i]);
+      opts.workersProvided = true;
+    } else if (!args[i].startsWith('--')) opts.pattern = args[i];
   }
   return opts;
 }
 
-const { pattern, ci, contains, count, workers: numWorkers } = parseArgs();
+const { pattern, ci, contains, count, workers: parsedWorkers, workersProvided } = parseArgs();
+const gpuInfo = detectNvidiaGpu();
+const numWorkers = gpuInfo && !workersProvided ? Math.max(1, os.cpus().length - 1) : parsedWorkers;
 if (!pattern) {
   console.error('Usage: node src/vanity.js <pattern> [--ci] [--contains] [--count N] [--workers N]');
   process.exit(1);
@@ -77,6 +111,13 @@ const estimate = expectedAttempts();
 console.log(`Database: ${DB_PATH}`);
 console.log(`Hunting for: ${contains ? `*${pattern}*` : `r${pattern}...`} ${ci ? '(case-insensitive)' : '(case-sensitive)'} | Matches wanted: ${count}`);
 if (estimate) console.log(`Expected attempts per match: ~${estimate.toLocaleString()}`);
+if (gpuInfo) {
+  console.log(`Detected NVIDIA GPU: ${gpuInfo.join(', ')}`);
+  console.log('Nota: este script usa CPU/worker threads, no aceleración GPU nativa en esta versión.');
+  if (!workersProvided) {
+    console.log(`Ajustando workers a ${numWorkers} para mantener el sistema Windows responsivo.`);
+  }
+}
 console.log(`Threads: ${numWorkers} | Only matching vanity accounts are saved to the corpus.`);
 console.log('Press Ctrl+C to pause (all data stays saved).\n');
 
