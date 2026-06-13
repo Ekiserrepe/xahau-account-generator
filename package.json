@@ -1,10 +1,9 @@
 {
   "name": "xahau-account-generator",
   "version": "1.0.0",
-  "description": "Mass Xahau account generator (address + ed25519 seed) stored in SQLite",
-  "main": "src/generate.js",
+  "description": "Xahau vanity account generator (address + ed25519 seed) stored in SQLite",
+  "main": "src/vanity.js",
   "scripts": {
-    "generate": "node src/generate.js",
     "vanity": "node src/vanity.js",
     "stats": "node src/stats.js",
     "import": "node src/import.js",
