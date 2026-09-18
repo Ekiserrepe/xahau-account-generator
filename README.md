@@ -10,7 +10,7 @@ npm install
 
 ## Targeted vanity search
 
-When you want a specific pattern instead of (or in addition to) the random corpus:
+Search for a prefix after the address's initial `r`, or for a pattern anywhere in the address:
 
 ```bash
 node src/vanity.js Jose                # find an address starting with rJose (case-sensitive)
@@ -22,7 +22,19 @@ node src/vanity.js Jose --workers 4    # limit threads
 
 - Prints each match (address + seed) the moment it appears, with live attempts/sec and progress vs. the expected difficulty.
 - Only matching accounts are saved. Each match is independently re-derived with the Xahau SDK before saving.
-- `Ctrl+C` pauses like the normal generator; rejects patterns with characters that can't exist in base58 (`0`, `O`, `I`, `l`).
+- `Ctrl+C` stops the search and keeps saved matches. Running the command again starts a fresh random search. Patterns with characters that cannot occur in base58 are rejected (with `--ci`, a valid alternative case is accepted).
+
+### Example: addresses starting with `rBadger`
+
+Use `Badger` as the pattern; the initial `r` is added automatically for prefix searches. On the tested M5 Pro, start with 6 workers:
+
+```bash
+npm run vanity -- Badger --workers 6            # exact prefix: rBadger
+npm run vanity -- Badger --workers 6 --ci       # any letter case, e.g. rBADGER
+npm run vanity -- Badger --workers 6 --count 5  # find 5 exact-prefix matches
+```
+
+Run one command according to your preference. By default, the search stops after one match and saves its address and seed in `accounts.db`. `--ci` accepts more matches and reduces the expected search time; it does not increase the number of candidates generated per second. A six-character prefix can still take a long time, and no completion time is guaranteed.
 
 ## CPU performance
 
