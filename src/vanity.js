@@ -110,12 +110,6 @@ function expectedAttempts() {
   return attempts;
 }
 
-const needle = ci ? pattern.toLowerCase() : pattern;
-function isMatch(address) {
-  const haystack = ci ? address.toLowerCase() : address;
-  return contains ? haystack.includes(needle) : haystack.startsWith(`r${needle}`);
-}
-
 const BATCH_SIZE = 500;
 const db = openDb();
 const insertStmt = db.prepare(
@@ -150,29 +144,27 @@ console.log('Press Ctrl+C to pause (all data stays saved).\n');
 
 for (let i = 0; i < numWorkers; i++) {
   const worker = new Worker(path.join(__dirname, 'worker.js'), {
-    workerData: { batchSize: BATCH_SIZE, throttleMs },
+    workerData: { batchSize: BATCH_SIZE, throttleMs, pattern, ci, contains },
   });
   worker.on('message', (batch) => {
     if (stopping) return;
-    generated += batch.length;
-    for (const [address, seed] of batch) {
-      if (isMatch(address)) {
-        found++;
-        insertStmt.run(address, seed, new Date().toISOString());
-        const elapsed = (Date.now() - startTime) / 1000;
-        process.stdout.write('\r\x1b[2K');
-        console.log(`MATCH ${found}/${count}  ${address}  ${seed}  (after ${generated.toLocaleString()} attempts, ${elapsed.toFixed(1)}s)`);
-        if (found >= count) {
-          shutdown('All matches found');
-          return;
-        }
+    generated += batch.generated;
+    for (const [address, seed] of batch.matches) {
+      found++;
+      insertStmt.run(address, seed, new Date().toISOString());
+      const elapsed = (Date.now() - startTime) / 1000;
+      process.stdout.write('\r\x1b[2K');
+      console.log(`MATCH ${found}/${count}  ${address}  ${seed}  (after ${generated.toLocaleString()} attempts, ${elapsed.toFixed(1)}s)`);
+      if (found >= count) {
+        shutdown('All matches found');
+        return;
       }
     }
     worker.postMessage('next');
   });
   worker.on('error', (err) => {
     console.error('Worker error:', err);
-    shutdown('Worker error');
+    shutdown('Worker error', 1);
   });
   workers.push(worker);
   worker.postMessage('next');
@@ -187,7 +179,7 @@ const statsTimer = setInterval(() => {
   );
 }, 1000);
 
-function shutdown(reason) {
+function shutdown(reason, exitCode = 0) {
   if (stopping) return;
   stopping = true;
   clearInterval(statsTimer);
@@ -200,7 +192,7 @@ function shutdown(reason) {
   console.log(`\n${reason}.`);
   console.log(`Matches found: ${found}/${count} after ${generated.toLocaleString()} attempts in ${elapsed.toFixed(1)}s.`);
   console.log('Only matching vanity accounts were saved to the database.');
-  process.exit(0);
+  process.exit(exitCode);
 }
 
 process.on('SIGINT', () => shutdown('Paused by user'));

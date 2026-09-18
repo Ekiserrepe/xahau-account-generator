@@ -1,31 +1,33 @@
 'use strict';
-
 const { parentPort, workerData } = require('worker_threads');
-const { Wallet, ECDSA } = require('xahau');
-
-const BATCH_SIZE = workerData.batchSize || 500;
-// Optional rest (ms) between batches to cap heat / keep the system responsive.
-const THROTTLE_MS = workerData.throttleMs || 0;
-
+const { randomBytes } = require('node:crypto');
+const { encodeSeed } = require('xahau-address-codec');
+const { deriveAddress, createMatcher } = require('./derive');
+const batchSize = workerData.batchSize || 500;
+const throttleMs = workerData.throttleMs || 0;
+const isMatch = createMatcher(workerData.pattern, workerData.ci, workerData.contains);
+let walletClass;
 function generateBatch() {
-  const batch = new Array(BATCH_SIZE);
-  for (let i = 0; i < BATCH_SIZE; i++) {
-    const wallet = Wallet.generate(ECDSA.ed25519);
-    batch[i] = [wallet.classicAddress, wallet.seed];
+  const matches = [];
+  // Each candidate has 128 bits of CSPRNG entropy, obtained in one batch.
+  const entropy = randomBytes(16 * batchSize);
+  for (let i = 0; i < batchSize; i++) {
+    const candidate = entropy.subarray(i * 16, (i + 1) * 16);
+    const address = deriveAddress(candidate);
+    if (!isMatch(address)) continue;
+    const seed = encodeSeed(candidate, 'ed25519');
+    // Independently verify every match with the SDK before saving it.
+    walletClass ||= require('xahau').Wallet;
+    if (walletClass.fromSeed(seed).classicAddress !== address) {
+      throw new Error('Native derivation does not match the Xahau SDK');
+    }
+    matches.push([address, seed]);
   }
-  parentPort.postMessage(batch);
+  parentPort.postMessage({ generated: batchSize, matches });
 }
-
-// Ping-pong protocol: the main thread requests a batch, the worker generates it
-// and sends it back. This way batches never pile up in memory if SQLite falls behind.
 parentPort.on('message', (msg) => {
-  if (msg === 'stop') {
-    process.exit(0);
-  }
-  if (THROTTLE_MS > 0) {
-    // Let the CPU idle between batches so it never runs at 100% sustained.
-    setTimeout(generateBatch, THROTTLE_MS);
-  } else {
-    generateBatch();
-  }
+  if (msg === 'stop') process.exit(0);
+  if (msg !== 'next') return;
+  if (throttleMs > 0) setTimeout(generateBatch, throttleMs);
+  else generateBatch();
 });

@@ -1,24 +1,12 @@
 # Xahau Account Generator
 
-Mass generator of Xahau accounts (classic address + **ed25519** seed) using every core of your Mac (M2 included). Accounts are stored in **SQLite** (`accounts.db`) with their generation date, ready to be queried or imported from another project (e.g. a vanity-address marketplace site).
+Targeted Xahau vanity account generator using native Ed25519 CPU derivation and worker threads, including Apple Silicon. Only matching accounts are stored in SQLite (`accounts.db`).
 
 ## Installation
 
 ```bash
 npm install
 ```
-
-## Generating accounts
-
-```bash
-npm run generate                       # generate non-stop until you press Ctrl+C
-node src/generate.js --limit 1000000   # stop after 1M new accounts
-node src/generate.js --workers 4       # use only 4 threads (keep the laptop responsive)
-```
-
-- **Pause**: `Ctrl+C` at any time. Each batch is saved in a transaction, so no data is ever lost.
-- **Resume**: run the same command again; it keeps adding to the same database.
-- Shows live speed (accounts/second) and the accumulated total.
 
 ## Targeted vanity search
 
@@ -33,8 +21,26 @@ node src/vanity.js Jose --workers 4    # limit threads
 ```
 
 - Prints each match (address + seed) the moment it appears, with live attempts/sec and progress vs. the expected difficulty.
-- **Every account generated during the hunt is also saved to the corpus**, so a vanity search always grows your database even when it doesn't hit.
+- Only matching accounts are saved. Each match is independently re-derived with the Xahau SDK before saving.
 - `Ctrl+C` pauses like the normal generator; rejects patterns with characters that can't exist in base58 (`0`, `O`, `I`, `l`).
+
+## CPU performance
+
+Workers derive public keys with Node's native crypto implementation, filter addresses locally, and encode seeds only for matches. Random entropy comes from the system CSPRNG in batches. The main thread receives only matches and attempt counters.
+
+All detected CPU cores are used by default. `--workers N` sets the thread count; `--cpu 50` selects approximately half the cores, rather than enforcing a CPU usage percentage. `--throttle 5` adds a 5 ms rest between batches. `--device gpu` and `--device all` still use CPU: no GPU compute backend is bundled.
+
+Compare worker counts without writing any accounts or seeds:
+
+```bash
+npm run benchmark -- 6 12 18
+BENCH_SECONDS=30 npm run benchmark -- 6 12 18
+npm test
+```
+
+The benchmark runs the actual worker pipeline, warms each worker up, and reports aggregate addresses/second. The default duration is 10 seconds per configuration. Compare sustained runs under similar temperature and system load; results do not scale linearly with core count.
+
+On the development M5 Pro (18 cores, Node 24 ARM64), short 10-second runs measured roughly 95–107k addresses/s with 6 workers versus 59–61k with 18. Start with `node src/vanity.js Jose --workers 6` on similar hardware, and use longer benchmarks to tune your machine.
 
 ## Querying the corpus
 

@@ -7,7 +7,9 @@
     "vanity": "node src/vanity.js",
     "stats": "node src/stats.js",
     "import": "node src/import.js",
-    "search": "node src/search.js"
+    "search": "node src/search.js",
+    "benchmark": "node src/benchmark.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=18"
@@ -15,6 +17,7 @@
   "license": "MIT",
   "dependencies": {
     "better-sqlite3": "^12.10.0",
-    "xahau": "^4.0.4"
+    "xahau": "^4.0.4",
+    "xahau-address-codec": "^5.0.0"
   }
 }
