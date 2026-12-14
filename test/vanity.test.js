@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { Wallet } = require('xahau');
 const { encodeSeed } = require('xahau-address-codec');
-const { deriveAddress, createMatcher } = require('../src/derive');
+const { deriveAddress, createMatcher, expectedAttempts } = require('../src/derive');
 test('native derivation matches SDK for boundary and random entropy', () => {
   for (const entropy of [Buffer.alloc(16), Buffer.alloc(16, 255), ...Array.from({length: 100}, () => randomBytes(16))]) {
     assert.equal(deriveAddress(entropy), Wallet.fromSeed(encodeSeed(entropy, 'ed25519')).classicAddress);
@@ -54,4 +54,20 @@ test('CLI saves requested verified matches into isolated database', () => {
       for (const row of rows) assert.equal(Wallet.fromSeed(row.seed).classicAddress, row.address);
     } finally { db.close(); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('difficulty estimate reflects the uneven first character', () => {
+  const near = (value, target) => Math.abs(value - target) / target < 0.05;
+  assert.ok(near(expectedAttempts('B'), 23.2), String(expectedAttempts('B')));
+  assert.ok(expectedAttempts('X') > 1000);
+  assert.ok(near(expectedAttempts('Ba') / expectedAttempts('B'), 58));
+  assert.ok(expectedAttempts('Jose', true) < expectedAttempts('Jose'));
+  assert.equal(expectedAttempts('r'), null);
+});
+test('CLI rejects invalid options instead of running forever', () => {
+  for (const args of [['a', '--count', 'x'], ['a', '--count', '0'], ['a', '--contain'], ['a0']]) {
+    const result = spawnSync(process.execPath, ['src/vanity.js', ...args], {
+      cwd: path.resolve(__dirname, '..'), env: { ...process.env, XAHAU_DB: path.join(os.tmpdir(), 'xahau-unused.db') }, timeout: 30000, encoding: 'utf8',
+    });
+    assert.equal(result.status, 1, args.join(' '));
+  }
 });

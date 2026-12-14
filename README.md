@@ -96,13 +96,15 @@ The marketplace site can open `accounts.db` directly in read-only mode (it uses 
 
 ## Vanity probabilities (approximate)
 
-Each extra character after the `r` divides the probability by ~58:
+The first character after the `r` is not uniform. Characters early in the base58 alphabet (`r p s h n a f 3 9 w B U D N E G H J K L M 4 P`) each lead about 1 in 23 addresses; `Q` about 1 in 66; every other character about 1 in 1,330, because it only appears on rarer, shorter addresses. Each further character divides the probability by 58:
 
-| Pattern length | 1 hit every ~ |
-|---|---|
-| 3 characters | 195,000 addresses |
-| 4 characters | 11 million |
-| 5 characters | 656 million |
+| Pattern length | Starts with a common character | Starts with a rare character |
+|---|---|---|
+| 3 characters | 77,000 addresses | 4.5 million |
+| 4 characters | 4.5 million | 260 million |
+| 5 characters | 260 million | 15 billion |
+
+So `rBadger` costs the same as `rXahau`, despite being one character longer. The generator prints the exact estimate for your pattern when it starts.
 
 ## ⚠️ Security
 

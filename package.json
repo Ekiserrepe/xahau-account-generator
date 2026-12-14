@@ -1,6 +1,7 @@
 {
   "name": "xahau-account-generator",
   "version": "1.0.0",
+  "private": true,
   "description": "Xahau vanity account generator (address + ed25519 seed) stored in SQLite",
   "main": "src/vanity.js",
   "scripts": {

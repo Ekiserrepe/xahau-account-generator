@@ -21,9 +21,7 @@ const path = require('path');
 const { Worker } = require('worker_threads');
 const { openDb, DB_PATH } = require('./db');
 const { detectGpus } = require('./gpu');
-
-// Base58 alphabet used by Xahau/XRPL addresses (no 0, O, I, l)
-const BASE58 = 'rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz';
+const { expectedAttempts, BASE58 } = require('./derive');
 
 const TOTAL_CORES = os.cpus().length;
 
@@ -48,6 +46,10 @@ function parseArgs() {
     else if (args[i] === '--workers') opts.workers = Number(args[++i]);
     else if (args[i] === '--throttle') opts.throttle = Number(args[++i]);
     else if (!args[i].startsWith('--')) opts.pattern = args[i];
+    else {
+      console.error(`Unknown option "${args[i]}".`);
+      process.exit(1);
+    }
   }
   return opts;
 }
@@ -58,6 +60,16 @@ const { pattern, ci, contains, count } = opts;
 if (!pattern) {
   console.error('Usage: node src/vanity.js <pattern> [--ci] [--contains] [--count N]');
   console.error('                              [--device cpu|gpu|all] [--cpu PERCENT] [--workers N] [--throttle MS]');
+  process.exit(1);
+}
+
+if (!Number.isInteger(count) || count < 1) {
+  console.error('--count must be a positive integer.');
+  process.exit(1);
+}
+
+if (!Number.isFinite(opts.throttle) || opts.throttle < 0) {
+  console.error('--throttle must be a number of milliseconds (0 or more).');
   process.exit(1);
 }
 
@@ -99,17 +111,6 @@ const gpus = detectGpus();
 const useCpu = opts.device === 'cpu' || opts.device === 'all' || opts.device === 'gpu';
 const numWorkers = useCpu ? resolveWorkerCount() : 1;
 
-// Rough difficulty estimate for a prefix: 58 options per character;
-// case-insensitive halves the cost of each letter.
-function expectedAttempts() {
-  if (contains) return null; // depends on address length, skip the estimate
-  let attempts = 1;
-  for (const c of pattern) {
-    attempts *= ci && /[a-zA-Z]/.test(c) ? 29 : 58;
-  }
-  return attempts;
-}
-
 const BATCH_SIZE = 500;
 const db = openDb();
 const insertStmt = db.prepare(
@@ -122,10 +123,11 @@ let stopping = false;
 const startTime = Date.now();
 const workers = [];
 
-const estimate = expectedAttempts();
+// Prefix difficulty; skipped for --contains (depends on address length).
+const estimate = contains ? null : expectedAttempts(pattern, ci);
 console.log(`Database: ${DB_PATH}`);
 console.log(`Hunting for: ${contains ? `*${pattern}*` : `r${pattern}...`} ${ci ? '(case-insensitive)' : '(case-sensitive)'} | Matches wanted: ${count}`);
-if (estimate) console.log(`Expected attempts per match: ~${estimate.toLocaleString()}`);
+if (estimate) console.log(`Expected attempts per match: ~${Math.round(estimate).toLocaleString()}`);
 
 // --- Device report ------------------------------------------------------
 if (gpus.length > 0) {
